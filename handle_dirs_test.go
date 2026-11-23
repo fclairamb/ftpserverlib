@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,92 @@ func TestGetRelativePaths(t *testing.T) {
 		result := handler.getRelativePath(test.path)
 		require.Equal(t, test.result, result)
 	}
+}
+
+// A client-supplied path must reach the driver without any parent segment, whether the driver's file system
+// splits on "/" or on "\" too (GHSA-3ggc-p782-qr23). absolutePath is tested in both modes, so the Windows
+// behavior is checked on every platform.
+func TestAbsPathBackslash(t *testing.T) {
+	const workingDir = "/dir"
+
+	// other is the result when a backslash is a file name character, if it differs from the Windows one
+	tests := []struct {
+		param, windows, other string
+	}{
+		// parent segments written with backslashes
+		{`..\sibling\file`, "/sibling/file", ""},
+		{`..\..\..\up3`, "/up3", ""},
+		{`sub\..\..\..\mixed`, "/mixed", ""},
+		{`\..\..\rooted`, "/rooted", ""},
+		{`..\`, "/", ""},
+		{`a\..`, workingDir, ""},
+		{`/..\abs`, "/abs", ""},
+		{`sub/..\..\slash-first`, "/slash-first", ""},
+		{`..\sib/..\..\twice`, "/twice", ""},
+		{`a\b/..\c`, "/dir/a/c", "/dir/c"},
+		// backslashes without parent segments: a separator on Windows, a name character elsewhere
+		{`sub\file`, "/dir/sub/file", `/dir/sub\file`},
+		{`\file`, "/file", `/dir/\file`},
+		{`a\b/c`, "/dir/a/b/c", `/dir/a\b/c`},
+		{`.\dot`, "/dir/dot", `/dir/.\dot`},
+		{`...\dots`, "/dir/.../dots", `/dir/...\dots`},
+		{`..x\name`, "/dir/..x/name", `/dir/..x\name`},
+		// no backslash: unchanged behavior
+		{"..", "/", ""},
+		{"../sibling/plain", "/sibling/plain", ""},
+		{"file", "/dir/file", ""},
+		{"/abs/../top", "/top", ""},
+	}
+
+	for _, test := range tests {
+		for _, backslashSeparates := range []bool{true, false} {
+			expected := test.windows
+			if !backslashSeparates && test.other != "" {
+				expected = test.other
+			}
+
+			result := absolutePath(workingDir, test.param, backslashSeparates)
+			require.Equal(t, expected, result, "param %q, backslash separates: %v", test.param, backslashSeparates)
+
+			// whatever the separator the driver uses, no element of the result is a parent segment
+			elements := strings.FieldsFunc(result, func(r rune) bool { return r == '/' || r == '\\' })
+			require.NotContains(t, elements, "..", "param %q gave %q", test.param, result)
+		}
+	}
+}
+
+// On a real connection, the path sent to the driver is cleaned of backslash parent segments.
+func TestBackslashParentSegments(t *testing.T) {
+	server := NewTestServer(t, false)
+	req := require.New(t)
+
+	client, err := goftp.DialConfig(goftp.Config{User: authUser, Password: authPass}, server.Addr())
+	req.NoError(err, "Couldn't connect")
+
+	defer func() { panicOnError(client.Close()) }()
+
+	raw, err := client.OpenRawConn()
+	req.NoError(err, "Couldn't open raw connection")
+
+	defer func() { req.NoError(raw.Close()) }()
+
+	returnCode, response, err := raw.SendCommand("MKD /sub")
+	req.NoError(err)
+	req.Equal(StatusPathCreated, returnCode, response)
+
+	returnCode, response, err = raw.SendCommand("CWD /sub")
+	req.NoError(err)
+	req.Equal(StatusFileOK, returnCode, response)
+
+	returnCode, response, err = raw.SendCommand(`MKD ..\made`)
+	req.NoError(err)
+	req.Equal(StatusPathCreated, returnCode, response)
+	req.Equal(`Created dir "/made"`, response)
+
+	returnCode, response, err = raw.SendCommand(`CWD ..\..\..\made`)
+	req.NoError(err)
+	req.Equal(StatusFileOK, returnCode, response)
+	req.Equal("CD worked on /made", response)
 }
 
 func TestDirListing(t *testing.T) {
