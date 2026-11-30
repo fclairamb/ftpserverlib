@@ -10,23 +10,44 @@ import (
 	"time"
 )
 
-var errUnknownHash = errors.New("unknown hash algorithm")
+var (
+	errUnknownHash = errors.New("unknown hash algorithm")
+	errNoTLSConfig = errors.New("TLS is not available")
+)
 
 func (c *clientHandler) handleAUTH(_ string) error {
-	if tlsConfig, err := c.server.driver.GetTLSConfig(); err == nil {
-		c.writeMessage(StatusAuthAccepted, "AUTH command ok. Expecting TLS Negotiation.")
-		// Close, RemoteAddr and LocalAddr can read conn from other goroutines
-		c.connMu.Lock()
-		c.conn = tls.Server(c.conn, tlsConfig)
-		c.connMu.Unlock()
-		c.reader = bufio.NewReaderSize(c.conn, maxCommandSize)
-		c.writer = bufio.NewWriter(c.conn)
-		c.setTLSForControl(true)
-	} else {
+	tlsConfig, err := c.getTLSConfig()
+	if err != nil {
 		c.writeMessage(StatusActionNotTaken, fmt.Sprintf("Cannot get a TLS config: %v", err))
+
+		return nil
 	}
 
+	c.writeMessage(StatusAuthAccepted, "AUTH command ok. Expecting TLS Negotiation.")
+	// Close, RemoteAddr and LocalAddr can read conn from other goroutines
+	c.connMu.Lock()
+	c.conn = tls.Server(c.conn, tlsConfig)
+	c.connMu.Unlock()
+	c.reader = bufio.NewReaderSize(c.conn, maxCommandSize)
+	c.writer = bufio.NewWriter(c.conn)
+	c.setTLSForControl(true)
+
 	return nil
+}
+
+// getTLSConfig returns the driver's TLS config, or an error when the driver has none: a nil config means TLS is
+// not available.
+func (c *clientHandler) getTLSConfig() (*tls.Config, error) {
+	tlsConfig, err := c.server.driver.GetTLSConfig()
+	if err != nil {
+		return nil, err
+	}
+
+	if tlsConfig == nil {
+		return nil, errNoTLSConfig
+	}
+
+	return tlsConfig, nil
 }
 
 func (c *clientHandler) handlePROT(param string) error {
