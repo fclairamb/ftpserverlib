@@ -1,3 +1,5 @@
+github.com/drakkan/goftp v0.0.0-20200609142545-aa2de14babf4 h1:gx75D/KUFx07Trn6vPCqh5Vl+ZnViNa82P7KL3CzETQ=
+github.com/drakkan/goftp v0.0.0-20200609142545-aa2de14babf4/go.mod h1:K3yqfa64LwJzUpdUWC6b524HO7U7DmBnrJuBjxKSZOQ=
 github.com/drakkan/goftp v0.0.0-20201220151643-27b7174e8caf h1:hb1QxC7CuOP25cKVNL5vVU+22w1m1A2ia76o4kt4n60=
 github.com/drakkan/goftp v0.0.0-20201220151643-27b7174e8caf/go.mod h1:K3yqfa64LwJzUpdUWC6b524HO7U7DmBnrJuBjxKSZOQ=
 github.com/spf13/afero v1.15.0 h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=
