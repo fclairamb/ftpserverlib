@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.34.0](https://github.com/fclairamb/ftpserverlib/compare/v0.33.3...v0.34.0) (2026-11-30)
+
+
+### Features
+
+* **server:** optionally accept legacy MDTM with a timestamp to set the mtime ([#723](https://github.com/fclairamb/ftpserverlib/issues/723)) ([fee7178](https://github.com/fclairamb/ftpserverlib/commit/fee717813a044ebe75e7aee040afd7d4ccad2d82))
+
+
+### Bug Fixes
+
+* **server:** release passive ports when the server stops ([#716](https://github.com/fclairamb/ftpserverlib/issues/716)) ([16db9d3](https://github.com/fclairamb/ftpserverlib/commit/16db9d3344402261f007e5a6538767cb2ffeaecf))
+* **transfer:** abort a pending data connection on Close or client drop ([#714](https://github.com/fclairamb/ftpserverlib/issues/714)) ([eaa314a](https://github.com/fclairamb/ftpserverlib/commit/eaa314a611e35e06425e24ff28f6a7d5c880bd2b))
+* **transfer:** reply with the driver's error, not the library's wrapping ([#713](https://github.com/fclairamb/ftpserverlib/issues/713)) ([d76426c](https://github.com/fclairamb/ftpserverlib/commit/d76426c0bb0ed45e6e330fdd7c1ab669d8687cfa))
+* treat a nil TLS config from the driver as TLS not available ([5b286f3](https://github.com/fclairamb/ftpserverlib/commit/5b286f30de069276d5c63c62d0e65301454933a8))
+
 ## [0.33.3](https://github.com/fclairamb/ftpserverlib/compare/v0.33.2...v0.33.3) (2026-11-19)
 
 
