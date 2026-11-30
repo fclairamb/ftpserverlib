@@ -70,6 +70,7 @@ type MainDriver interface {
 
 	// GetTLSConfig returns a TLS Certificate to use
 	// The certificate could frequently change if we use something like "let's encrypt"
+	// A nil config, like an error, means TLS is not available.
 	GetTLSConfig() (*tls.Config, error)
 }
 

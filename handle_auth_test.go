@@ -629,3 +629,108 @@ func TestHandlePASSDropsDriverOnError(t *testing.T) {
 	require.Nil(t, handler.driver)
 	require.True(t, handler.isClosed())
 }
+
+// nilTLSConfigDriver is a driver whose GetTLSConfig returns a nil config without an error
+type nilTLSConfigDriver struct {
+	*TestServerDriver
+}
+
+func (d *nilTLSConfigDriver) GetTLSConfig() (*tls.Config, error) {
+	return nil, nil //nolint:nilnil // a nil config means TLS is not available
+}
+
+func newNilTLSConfigServer(t *testing.T) *FtpServer {
+	t.Helper()
+
+	driver := &nilTLSConfigDriver{TestServerDriver: &TestServerDriver{Settings: &Settings{}}}
+	driver.Init()
+
+	return NewTestServerWithDriver(t, driver)
+}
+
+func TestAuthTLSNilConfig(t *testing.T) {
+	req := require.New(t)
+
+	for _, nilConfig := range []bool{true, false} {
+		var server *FtpServer
+		if nilConfig {
+			server = newNilTLSConfigServer(t)
+		} else {
+			server = NewTestServerWithTestDriver(t, &TestServerDriver{TLS: true})
+		}
+
+		dialer := &net.Dialer{Timeout: 5 * time.Second}
+		conn, err := dialer.DialContext(t.Context(), "tcp", server.Addr())
+		req.NoError(err)
+
+		reader := textproto.NewConn(conn)
+
+		_, _, err = reader.ReadResponse(StatusServiceReady)
+		req.NoError(err)
+
+		req.NoError(reader.PrintfLine("AUTH TLS"))
+
+		if !nilConfig {
+			// Positive control: a real config starts the TLS negotiation
+			_, _, err = reader.ReadResponse(StatusAuthAccepted)
+			req.NoError(err)
+
+			tlsConn := tls.Client(conn, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // test certificate
+			req.NoError(tlsConn.HandshakeContext(t.Context()))
+			req.NoError(tlsConn.Close())
+
+			continue
+		}
+
+		code, message, err := reader.ReadResponse(StatusActionNotTaken)
+		req.NoError(err, "AUTH must be refused when the driver has no TLS config, got %d %s", code, message)
+		req.Equal("Cannot get a TLS config: TLS is not available", message)
+
+		// The control connection stays usable in clear text
+		req.NoError(reader.PrintfLine("NOOP"))
+
+		_, _, err = reader.ReadResponse(StatusOK)
+		req.NoError(err)
+
+		req.NoError(reader.Close())
+	}
+}
+
+func TestTransferTLSNilConfig(t *testing.T) {
+	req := require.New(t)
+	server := newNilTLSConfigServer(t)
+
+	conf := goftp.Config{
+		User:     authUser,
+		Password: authPass,
+	}
+
+	client, err := goftp.DialConfig(conf, server.Addr())
+	req.NoError(err, "Couldn't connect")
+
+	defer func() { panicOnError(client.Close()) }()
+
+	raw, err := client.OpenRawConn()
+	req.NoError(err, "Couldn't open raw connection")
+
+	defer func() { req.NoError(raw.Close()) }()
+
+	// Positive control: without PROT P, passive mode does not need a TLS config
+	returnCode, _, err := raw.SendCommand("PASV")
+	req.NoError(err)
+	req.Equal(StatusEnteringPASV, returnCode)
+
+	returnCode, _, err = raw.SendCommand("PROT P")
+	req.NoError(err)
+	req.Equal(StatusOK, returnCode)
+
+	returnCode, response, err := raw.SendCommand("PASV")
+	req.NoError(err)
+	req.Equal(StatusServiceNotAvailable, returnCode)
+	req.Equal("Cannot get a TLS config: TLS is not available", response)
+
+	returnCode, response, err = raw.SendCommand("PORT 127,0,0,1,4,1")
+	req.NoError(err)
+	req.Equal(StatusServiceNotAvailable, returnCode)
+	req.Equal("Cannot get a TLS config for active connection: TLS is not available", response)
+}

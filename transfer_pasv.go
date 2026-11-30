@@ -192,7 +192,7 @@ func (c *clientHandler) handlePASV(_ string) error {
 	}
 
 	if c.HasTLSForTransfers() || c.server.settings.TLSRequired == ImplicitEncryption {
-		if tlsConfig, err := c.server.driver.GetTLSConfig(); err == nil {
+		if tlsConfig, err := c.getTLSConfig(); err == nil {
 			listener = tls.NewListener(listener, tlsConfig)
 		} else {
 			c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Cannot get a TLS config: %v", err))
