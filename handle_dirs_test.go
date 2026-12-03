@@ -70,7 +70,7 @@ func TestAbsPathBackslash(t *testing.T) {
 		// no backslash: unchanged behavior
 		{"..", "/", ""},
 		{"../sibling/plain", "/sibling/plain", ""},
-		{"file", "/dir/file", ""},
+		{"name", "/dir/name", ""},
 		{"/abs/../top", "/top", ""},
 	}
 
