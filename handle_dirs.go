@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,12 +21,53 @@ var errFileList = errors.New("listing a file isn't allowed")
 // the order matter, put parameters with more characters first
 var supportedlistArgs = []string{"-al", "-la", "-a", "-l"} //nolint:gochecknoglobals
 
+// backslashIsSeparator tells whether the server's file system treats a backslash as a path separator.
+const backslashIsSeparator = runtime.GOOS == "windows"
+
+// absPath returns the cleaned absolute path of a client-supplied path, relative to the working directory.
 func (c *clientHandler) absPath(p string) string {
-	if path.IsAbs(p) {
-		return path.Clean(p)
+	return absolutePath(c.Path(), p, backslashIsSeparator)
+}
+
+// absolutePath resolves p against workingDir and cleans it, so that the driver never receives a parent
+// segment ("..") it could act on: neither with "/" nor with "\" as the separator.
+func absolutePath(workingDir, clientPath string, backslashSeparates bool) string {
+	clientPath = normalizeBackslashes(clientPath, backslashSeparates)
+
+	if path.IsAbs(clientPath) {
+		return path.Clean(clientPath)
 	}
 
-	return path.Join(c.Path(), p)
+	return path.Join(workingDir, clientPath)
+}
+
+// normalizeBackslashes turns backslashes into slashes where they could separate path elements, before the
+// path is cleaned: path.Clean only knows "/", so "..\x" would otherwise reach the driver untouched, and a
+// driver whose file system splits on "\" (any Windows one, afero.NewBasePathFs included) would resolve it
+// to a parent directory.
+//
+// When backslashSeparates is true (on Windows, where "\" can't be part of a file name), every backslash is
+// a separator. Elsewhere a backslash is an ordinary file name character, so only the path elements that
+// would hold a ".." if split at their backslashes are converted: "a\b" stays a single name, "a\..\b"
+// doesn't.
+func normalizeBackslashes(clientPath string, backslashSeparates bool) string {
+	if !strings.Contains(clientPath, `\`) {
+		return clientPath
+	}
+
+	if backslashSeparates {
+		return strings.ReplaceAll(clientPath, `\`, "/")
+	}
+
+	elements := strings.Split(clientPath, "/")
+
+	for i, element := range elements {
+		if slices.Contains(strings.Split(element, `\`), "..") {
+			elements[i] = strings.ReplaceAll(element, `\`, "/")
+		}
+	}
+
+	return strings.Join(elements, "/")
 }
 
 // getRelativePath returns the specified path as relative to the
