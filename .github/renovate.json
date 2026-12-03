@@ -15,6 +15,13 @@
       "labels": [
         "automerge"
       ]
+    },
+    {
+      "description": "The replace target drakkan/goftp is pinned to a fork commit; Renovate keeps proposing the upstream secsy/goftp digest, which is older and breaks the tests.",
+      "matchPackageNames": [
+        "github.com/drakkan/goftp"
+      ],
+      "enabled": false
     }
   ]
 }
