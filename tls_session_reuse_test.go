@@ -32,8 +32,7 @@ func newTLSSessionReuseServer(t *testing.T, settings *Settings) *FtpServer {
 	return NewTestServerWithTestDriver(t, &TestServerDriver{Debug: true, TLS: true, Settings: settings})
 }
 
-// newTLSSessionReuseClientConfig returns the TLS config of a client: a client resumes sessions only with a session
-// cache, and finds the control connection's session for the data connections by the server name
+// newTLSSessionReuseClientConfig returns a client TLS config, with a session cache to resume sessions
 func newTLSSessionReuseClientConfig(maxVersion uint16, resume bool) *tls.Config {
 	config := &tls.Config{
 		InsecureSkipVerify: true, //nolint:gosec // test certificate
@@ -114,16 +113,15 @@ func TestTLSSessionReuseRequiredWithoutResumption(t *testing.T) {
 	}
 }
 
-// TestTLSSessionReusePassivePortRace checks that a peer that connects first to a client's passive port gets no data,
-// even with a session of its own on the same server, gets no session ticket it could resume later, and doesn't make
-// the client's transfer fail
+// TestTLSSessionReusePassivePortRace checks that a peer connecting first to a client's passive port gets neither data
+// nor a session ticket, and doesn't make the client's transfer fail
 func TestTLSSessionReusePassivePortRace(t *testing.T) {
 	for _, maxVersion := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
 		t.Run(tls.VersionName(maxVersion), func(t *testing.T) {
 			req := require.New(t)
 			server := newTLSSessionReuseServer(t, &Settings{PasvConnectionsCheck: IPMatchDisabled})
 
-			// the attacker is a client of the same server, so it holds a session ticket of this server
+			// the attacker holds a session ticket of this server
 			attackerConfig := newTLSSessionReuseClientConfig(maxVersion, true)
 			attacker := dialTLSSessionReuseClient(t, server, attackerConfig, false)
 			_, err := attacker.ReadDir("/")
@@ -138,7 +136,7 @@ func TestTLSSessionReusePassivePortRace(t *testing.T) {
 
 			defer func() { panicOnError(raw.Close()) }()
 
-			// alone on the passive port, the attacker is refused, and the transfer fails at the timeout
+			// alone on the passive port, the attacker is refused and the transfer times out
 			attackerConn := tls.Client(dialTCP(t, sendPASV(t, raw)), attackerConfig)
 			attackerData := readAllAsync(attackerConn)
 
@@ -148,7 +146,7 @@ func TestTLSSessionReusePassivePortRace(t *testing.T) {
 			req.Empty(<-attackerData)
 			req.False(attackerConn.ConnectionState().DidResume)
 
-			// connecting first again, with whatever ticket it got, the attacker is refused, and the victim is served
+			// connecting before the victim, the attacker is refused and the victim is served
 			address := sendPASV(t, raw)
 			attackerConn = tls.Client(dialTCP(t, address), attackerConfig)
 			victimConn := tls.Client(dialTCP(t, address), victimConfig)
@@ -179,8 +177,7 @@ func readAllAsync(conn net.Conn) <-chan []byte {
 	return result
 }
 
-// TestTLSSessionReuseClientClosed checks that no reply follows the 150 when the client is closed during the TLS
-// handshake of its data connection
+// TestTLSSessionReuseClientClosed checks that no reply follows the 150 when the client is closed during the handshake
 func TestTLSSessionReuseClientClosed(t *testing.T) {
 	req := require.New(t)
 	driver := &TestServerDriver{Debug: true, TLS: true, Settings: &Settings{
@@ -215,8 +212,7 @@ func TestTLSSessionReuseClientClosed(t *testing.T) {
 	req.Error(err, "unexpected reply %d %s", returnCode, response)
 }
 
-// TestTLSSessionReuseWithoutControlTLS checks that a client that asks for protected data connections without TLS on
-// the control connection gets none, as RFC 4217, section 9, requires
+// TestTLSSessionReuseWithoutControlTLS checks that PROT P without AUTH TLS gets no data connection (RFC 4217, 9)
 func TestTLSSessionReuseWithoutControlTLS(t *testing.T) {
 	req := require.New(t)
 	server := newTLSSessionReuseServer(t, nil)

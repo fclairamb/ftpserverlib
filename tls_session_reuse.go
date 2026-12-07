@@ -11,17 +11,12 @@ import (
 )
 
 var (
-	// errTLSSessionNotReused is returned when a TLS data connection does not resume the control connection's session
-	errTLSSessionNotReused = errors.New("TLS session reuse required")
-	// errTLSSessionReuseConfig is returned when the driver's TLS config can't be used to require TLS session reuse
-	errTLSSessionReuseConfig = errors.New("TLS session reuse can't be required with this TLS config")
-	// errTLSSessionReuseNoControlTLS is returned for a TLS data connection without a TLS control connection
+	errTLSSessionNotReused         = errors.New("TLS session reuse required")
+	errTLSSessionReuseConfig       = errors.New("TLS session reuse can't be required with this TLS config")
 	errTLSSessionReuseNoControlTLS = errors.New("TLS session reuse requires TLS on the control connection")
 )
 
-// newTLSSessionReuseConfigs returns the TLS configs of a client's control and data connections when TLS session reuse
-// is required. Both use a session ticket key of their own, so a data connection can only resume a session that was
-// established on one of this client's connections, and the data connection config refuses full handshakes.
+// newTLSSessionReuseConfigs returns a client's control and data connection TLS configs, with a ticket key of their own
 func newTLSSessionReuseConfigs(base *tls.Config) (*tls.Config, *tls.Config, error) {
 	switch {
 	case base.SessionTicketsDisabled:
@@ -55,9 +50,7 @@ func newTLSSessionReuseConfigs(base *tls.Config) (*tls.Config, *tls.Config, erro
 		return nil
 	}
 
-	// In TLS 1.3, the server sends its session tickets before VerifyConnection runs. Without this, a peer that
-	// connects first to a passive port would get a ticket from the refused handshake and could resume it on a later
-	// data connection of this client.
+	// TLS 1.3 sends tickets before VerifyConnection runs: a refused peer must not get one
 	transfer.WrapSession = func(state tls.ConnectionState, session *tls.SessionState) ([]byte, error) {
 		if !state.DidResume {
 			return nil, errTLSSessionNotReused
@@ -69,8 +62,7 @@ func newTLSSessionReuseConfigs(base *tls.Config) (*tls.Config, *tls.Config, erro
 	return control, transfer, nil
 }
 
-// getControlTLSConfig returns the TLS config for the AUTH TLS handshake of the control connection, and prepares the
-// one of the data connections when TLS session reuse is required
+// getControlTLSConfig returns the TLS config for AUTH TLS and prepares the one of the data connections
 func (c *clientHandler) getControlTLSConfig() (*tls.Config, error) {
 	tlsConfig, err := c.getTLSConfig()
 	if err != nil || c.server.settings.TLSSessionReuse != TLSSessionReuseRequired {
@@ -100,11 +92,8 @@ func (c *clientHandler) getTransferTLSConfig() (*tls.Config, error) {
 	return c.transferTLSConfig, nil
 }
 
-// confirmTransferOpen sends the 150 reply and, when TLS session reuse is required, completes the TLS handshake of the
-// data connection, which clients start only after that reply. It returns the data connection to use: in passive mode,
-// a connection that doesn't resume the session is closed and the next one is accepted, until the connection timeout,
-// so a peer that connects first to the passive port doesn't make the transfer fail. If none resumes it, the 150 is
-// followed by a 522, as RFC 4217, section 10.2, requires.
+// confirmTransferOpen sends the 150 reply and checks TLS session reuse, as clients start the handshake only then.
+// It returns the data connection to use.
 func (c *clientHandler) confirmTransferOpen(conn net.Conn) (net.Conn, error) {
 	c.writeMessage(StatusFileStatusOK, "Using transfer connection")
 
@@ -136,8 +125,7 @@ func (c *clientHandler) confirmTransferOpen(conn net.Conn) (net.Conn, error) {
 	return nil, newNetworkError("Unable to open transfer", err)
 }
 
-// handshakeTransfer completes the TLS handshake of a data connection. In passive mode, it refuses a connection whose
-// handshake fails and moves on to the next connection to the passive port, until ctx is done.
+// handshakeTransfer completes the data connection's TLS handshake, moving on to the next passive connection on failure
 func (c *clientHandler) handshakeTransfer(ctx context.Context, conn *tls.Conn) (net.Conn, error) {
 	for {
 		err := conn.HandshakeContext(ctx)
@@ -159,7 +147,6 @@ func (c *clientHandler) handshakeTransfer(ctx context.Context, conn *tls.Conn) (
 			return nil, errors.Join(err, errAccept)
 		}
 
-		// connections to the same listener have the same protection
 		var isTLS bool
 		if conn, isTLS = next.(*tls.Conn); !isTLS {
 			return nil, err

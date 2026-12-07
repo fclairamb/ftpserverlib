@@ -369,8 +369,7 @@ func (p *passiveTransferHandler) Open(ctx context.Context) (net.Conn, error) {
 	return p.accept(ctx, timeout)
 }
 
-// acceptNext closes the data connection, which was refused after it was accepted, and waits for the next one until
-// the deadline of ctx
+// acceptNext closes the refused data connection and waits for the next one until the deadline of ctx
 func (p *passiveTransferHandler) acceptNext(ctx context.Context) (net.Conn, error) {
 	if err := p.connection.Close(); err != nil {
 		p.logger.Warn("Problem closing refused passive connection", "err", err)
