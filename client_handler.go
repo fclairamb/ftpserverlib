@@ -127,6 +127,7 @@ type clientHandler struct {
 	isTransferAborted   bool            // indicate if the transfer was aborted
 	connClosed          bool            // indicates if the connection has been commanded to close
 	tlsRequirement      TLSRequirement  // TLS requirement to respect
+	transferTLSConfig   *tls.Config     // TLS config of the data connections when TLS session reuse is required
 	closeCtx            context.Context //nolint:containedctx // canceled by Close and end
 	cancelClose         context.CancelFunc
 }
@@ -843,6 +844,14 @@ func (c *clientHandler) TransferOpen(info string) (io.ReadWriter, error) {
 		return nil, errProtMismatch
 	}
 
+	c.isTransferOpen = true
+	c.transfer.SetInfo(info)
+
+	// with TLS session reuse required, a refused passive data connection is replaced by another one
+	if conn, err = c.confirmTransferOpen(conn); err != nil {
+		return nil, err
+	}
+
 	var transferStream io.ReadWriter = conn
 
 	if c.transferMode == TransferModeDeflate {
@@ -854,11 +863,6 @@ func (c *clientHandler) TransferOpen(info string) (io.ReadWriter, error) {
 			return nil, fmt.Errorf("could not switch to deflate mode: %w", err)
 		}
 	}
-
-	c.isTransferOpen = true
-	c.transfer.SetInfo(info)
-
-	c.writeMessage(StatusFileStatusOK, "Using transfer connection")
 
 	if c.debug {
 		c.logger.Debug(

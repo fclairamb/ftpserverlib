@@ -350,6 +350,19 @@ const (
 	IPMatchDisabled
 )
 
+// TLSSessionReuse is the enumerable that represents the supported TLS session reuse requirements for data connections
+type TLSSessionReuse int8
+
+// Supported TLS session reuse requirements
+const (
+	// TLSSessionReuseUnchecked accepts a TLS data connection whether or not it resumes the control connection's session
+	TLSSessionReuseUnchecked TLSSessionReuse = iota
+	// TLSSessionReuseRequired accepts a TLS data connection only if it resumes the TLS session of the client's control
+	// connection, as RFC 4217, section 10.2, allows, which ties the data connection to the authenticated client without
+	// comparing IP addresses. See Settings.TLSSessionReuse.
+	TLSSessionReuseRequired
+)
+
 // Settings defines all the server settings
 type Settings struct {
 	Listener   net.Listener // (Optional) To provide an already initialized listener
@@ -399,6 +412,21 @@ type Settings struct {
 	ActiveConnectionsCheck DataConnectionRequirement
 	// PasvConnectionsCheck defines the security requirements for passive connections
 	PasvConnectionsCheck DataConnectionRequirement
+	// TLSSessionReuse requires TLS data connections to resume the TLS session of their control connection, as RFC
+	// 4217, section 10.2, allows. Each client gets its own session ticket key, so only a ticket issued on that
+	// client's connections can be resumed, and no ticket is issued on a data connection that didn't resume one.
+	// Clients start the TLS handshake of a data connection after the 150 reply. In passive mode, a connection that
+	// doesn't resume the session is closed and the next one to the passive port is taken, until ConnectionTimeout.
+	// If none resumes it, or in active mode, the 150 is followed by a 522. This ties TLS data connections to the
+	// client without comparing IP addresses, so PasvConnectionsCheck can be set to IPMatchDisabled for clients whose
+	// data connections come from another address than their control connection. Limits:
+	//   - Clear data connections (PROT C) aren't covered: set TLSRequired to MandatoryEncryption to refuse them.
+	//   - A peer that connects to a passive port and stalls its handshake can still make that transfer fail.
+	//   - Explicit TLS (AUTH TLS) only, and clients must resume sessions with tickets (TLS 1.3, or TLS 1.2 with the
+	//     session ticket extension): resumption by session ID only is not supported.
+	//   - The driver's tls.Config is read at AUTH TLS, and must not disable session tickets nor set
+	//     GetConfigForClient, WrapSession or UnwrapSession. Its VerifyConnection still runs.
+	TLSSessionReuse TLSSessionReuse
 	// ActiveTransferLocalIPResolver (Optional) selects the local IP address active mode (PORT, EPRT)
 	// data connections are dialed from. Without it the operating system picks the source address
 	// from its routing table, which on a multi homed host is not necessarily the address the client

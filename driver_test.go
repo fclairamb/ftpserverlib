@@ -135,7 +135,8 @@ type TestServerDriver struct {
 	TLSRequirement       TLSRequirement
 	Debug                bool // To display connection logs information
 	TLS                  bool
-	CloseOnConnect       bool // disconnect the client as soon as it connects
+	CloseOnConnect       bool              // disconnect the client as soon as it connects
+	tlsConfigModifier    func(*tls.Config) // changes the TLS config the driver returns
 	// transferFiles tracks the *testFile wrappers handed back from OpenFile,
 	// keyed by the path the FTP layer requested. Tests use it to inspect
 	// errTransfer after an interrupted transfer.
@@ -440,10 +441,16 @@ func (driver *TestServerDriver) GetTLSConfig() (*tls.Config, error) {
 			return nil, err
 		}
 
-		return &tls.Config{
+		config := &tls.Config{
 			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{keypair},
-		}, nil
+		}
+
+		if driver.tlsConfigModifier != nil {
+			driver.tlsConfigModifier(config)
+		}
+
+		return config, nil
 	}
 
 	return nil, errNoTLS
