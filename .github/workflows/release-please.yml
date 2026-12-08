@@ -12,6 +12,6 @@ jobs:
   release-please:
     runs-on: ubuntu-26.04
     steps:
-      - uses: googleapis/release-please-action@v5.0.0
+      - uses: googleapis/release-please-action@v5.0.1
         with:
           token: ${{ secrets.CI_PAT }}
