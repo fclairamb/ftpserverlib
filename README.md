@@ -28,20 +28,40 @@ If you're interested in a fully featured FTP server, you should use [sftpgo](htt
  * Uses only the standard library except for:
    * [afero](https://github.com/spf13/afero) for generic file systems handling
  * Uses standard library [log/slog](https://pkg.go.dev/log/slog) for structured logging
- * Supported extensions:
-   * [AUTH](https://tools.ietf.org/html/rfc2228#page-6) - Control session protection
-   * [AUTH TLS](https://tools.ietf.org/html/rfc4217#section-4.1) - TLS session
-   * [PROT](https://tools.ietf.org/html/rfc2228#page-8) - Transfer protection
-   * [EPRT/EPSV](https://tools.ietf.org/html/rfc2428) - IPv6 support
-   * [MDTM](https://tools.ietf.org/html/rfc3659#page-8) - File Modification Time (the legacy "MDTM YYYYMMDDHHMMSS path" form to set it is available with `EnableMDTMWrite`)
-   * [SIZE](https://tools.ietf.org/html/rfc3659#page-11) - Size of a file
-   * [REST](https://tools.ietf.org/html/rfc3659#page-13) - Restart of interrupted transfer
-   * [MLST](https://tools.ietf.org/html/rfc3659#page-23) - Simple file listing for machine processing
-   * [MLSD](https://tools.ietf.org/html/rfc3659#page-23) - Directory listing for machine processing
-   * [HASH](https://tools.ietf.org/html/draft-bryan-ftpext-hash-02) - Hashing of files
-   * [AVBL](https://tools.ietf.org/html/draft-peterson-streamlined-ftp-command-extensions-10#section-4) - Available space
-   * [COMB](https://help.globalscape.com/help/archive/eft6-4/mergedprojects/eft/allowingmultiparttransferscomb_command.htm) - Combine files
-   * [MODE Z](https://datatracker.ietf.org/doc/html/draft-preston-ftpext-deflate-04) - Transfer compression (deflate)
+ * See [Supported RFCs and extensions](#supported-rfcs-and-extensions) for the complete list of commands
+
+### Supported RFCs and extensions
+
+Commands of an RFC that aren't listed below reply `502 Command not implemented`. Some commands are only available
+when enabled by a [setting](#the-base-api) or a [driver extension](#extensions).
+
+| Specification | Commands |
+|---------------|----------|
+| [RFC 959](https://datatracker.ietf.org/doc/html/rfc959) - File Transfer Protocol | `USER`, `PASS`, `CWD`, `CDUP`, `QUIT`, `PORT`, `PASV`, `TYPE` (`A`, `I`, `L 8`), `MODE` (`S`), `RETR`, `STOR`, `APPE`, `ALLO` (with `ClientDriverExtensionAllocate`), `REST`, `RNFR`, `RNTO`, `ABOR`, `DELE`, `RMD`, `MKD`, `PWD`, `LIST`, `NLST`, `SITE`, `SYST`, `STAT`, `NOOP` |
+| [RFC 775](https://datatracker.ietf.org/doc/html/rfc775) - Directory oriented FTP commands | `XCWD`, `XPWD`, `XMKD`, `XRMD` |
+| [RFC 2228](https://datatracker.ietf.org/doc/html/rfc2228) - FTP Security Extensions | `AUTH`, `PBSZ`, `PROT` |
+| [RFC 4217](https://datatracker.ietf.org/doc/html/rfc4217) - Securing FTP with TLS | `AUTH TLS`, `PBSZ 0`, `PROT C` / `PROT P`. Implicit TLS is also supported (`TLSRequired: ImplicitEncryption`) |
+| [RFC 2389](https://datatracker.ietf.org/doc/html/rfc2389) - Feature negotiation | `FEAT`, `OPTS` |
+| [RFC 2428](https://datatracker.ietf.org/doc/html/rfc2428) - Extensions for IPv6 and NATs | `EPRT`, `EPSV` |
+| [RFC 2640](https://datatracker.ietf.org/doc/html/rfc2640) - Internationalization of FTP | `UTF8` feature, `OPTS UTF8` (paths are always UTF-8) |
+| [RFC 3659](https://datatracker.ietf.org/doc/html/rfc3659) - Extensions to FTP | `SIZE`, `MDTM`, `REST STREAM`, `MLST`, `MLSD` |
+| [draft-somers-ftp-mfxx](https://datatracker.ietf.org/doc/html/draft-somers-ftp-mfxx-04) - File modification time | `MFMT` |
+| [draft-bryan-ftpext-hash](https://datatracker.ietf.org/doc/html/draft-bryan-ftpext-hash-02) - File hashes | `HASH`, `OPTS HASH` (with `EnableHASH`; CRC32, MD5, SHA-1, SHA-256 and SHA-512) |
+| [draft-peterson-streamlined-ftp-command-extensions](https://datatracker.ietf.org/doc/html/draft-peterson-streamlined-ftp-command-extensions-10#section-4) - Available space | `AVBL` (with `ClientDriverExtensionAvailableSpace`) |
+| [draft-preston-ftpext-deflate](https://datatracker.ietf.org/doc/html/draft-preston-ftpext-deflate-04) - Deflate transmission mode | `MODE Z` (with `DeflateCompressionLevel`) |
+
+Non-standard commands:
+
+| Command | Description |
+|---------|-------------|
+| `CLNT` | Client name and version (see `ClientContext.GetClientVersion`) |
+| `XCRC`, `MD5`, `XMD5`, `XSHA`, `XSHA1`, `XSHA256`, `XSHA512` | File hash with a fixed algorithm, optionally on a byte range (with `EnableHASH`) |
+| [`COMB`](https://help.globalscape.com/help/archive/eft6-4/mergedprojects/eft/allowingmultiparttransferscomb_command.htm) | Combine several files into one (with `EnableCOMB`) |
+| `MDTM YYYYMMDDHHMMSS path` | Legacy form of `MDTM` to set the modification time (with `EnableMDTMWrite`) |
+| `SITE CHMOD`, `SITE CHOWN`, `SITE MKDIR`, `SITE RMDIR` | File mode and ownership changes, directory creation and recursive removal |
+| `SITE SYMLINK` | Symbolic link creation (with `ClientDriverExtensionSymlink`) |
+
+Other `SITE` subcommands can be handled by implementing `ClientDriverExtensionSite`.
 
 ## Quick test
 The easiest way to test this library is to use [ftpserver](https://github.com/fclairamb/ftpserver).
