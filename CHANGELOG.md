@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.35.0](https://github.com/fclairamb/ftpserverlib/compare/v0.34.0...v0.35.0) (2026-12-10)
+
+
+### Features
+
+* **transfer:** add an optional TLS session reuse requirement for data connections ([#731](https://github.com/fclairamb/ftpserverlib/issues/731)) ([ccb2371](https://github.com/fclairamb/ftpserverlib/commit/ccb2371c2fa52c9519acfe6222fac5f42add88e3))
+
+
+### Bug Fixes
+
+* clean backslash parent segments in client paths ([#729](https://github.com/fclairamb/ftpserverlib/issues/729)) ([dbd2e9d](https://github.com/fclairamb/ftpserverlib/commit/dbd2e9d6e83ed2d6e80dc0e1c97f77feda86b8c4))
+* **deps:** update module github.com/spf13/afero to v1.16.0 ([#725](https://github.com/fclairamb/ftpserverlib/issues/725)) ([d364464](https://github.com/fclairamb/ftpserverlib/commit/d36446431cea2de6b048fe320248475a0b5ef204))
+* **deps:** update module github.com/spf13/afero to v1.16.1 ([#727](https://github.com/fclairamb/ftpserverlib/issues/727)) ([35e7082](https://github.com/fclairamb/ftpserverlib/commit/35e7082bf108ca6f57b161a2d06e952d7166e297))
+* **deps:** update module golang.org/x/sys to v0.51.0 ([#735](https://github.com/fclairamb/ftpserverlib/issues/735)) ([9d457fc](https://github.com/fclairamb/ftpserverlib/commit/9d457fc5b9ca99e2c9a5bfe32eafe77e92f2874a))
+* **transfer:** release the passive port before replying to a failed PASV/EPSV ([#738](https://github.com/fclairamb/ftpserverlib/issues/738)) ([657ec3f](https://github.com/fclairamb/ftpserverlib/commit/657ec3fa3fc5cb6b894ec3aecdb200ab0ce26760))
+
 ## [0.34.0](https://github.com/fclairamb/ftpserverlib/compare/v0.33.3...v0.34.0) (2026-11-30)
 
 
