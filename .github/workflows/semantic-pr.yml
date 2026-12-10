@@ -1,11 +1,14 @@
 name: Lint PR
 
+# pull_request, not pull_request_target: GitHub now blocks pull_request_target on public repositories by default
+# (every run ended in "startup failure"), and checking the title needs no write access.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - reopened
       - edited
+      - synchronize
 
 permissions:
   pull-requests: read
