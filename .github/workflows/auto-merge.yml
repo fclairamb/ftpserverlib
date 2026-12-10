@@ -47,10 +47,25 @@ jobs:
         run: |
           set -euo pipefail
 
+          # GitHub's API sometimes fails a request with a 5xx: retry the reads before giving up.
+          retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              if "$@"; then
+                return 0
+              fi
+              if [ "${attempt}" -lt 3 ]; then
+                echo "Attempt ${attempt} failed, retrying." >&2
+                sleep $((attempt * 15))
+              fi
+            done
+            return 1
+          }
+
           if [ -n "${PR_NUMBER}" ]; then
             prs="${PR_NUMBER}"
           else
-            prs=$(gh pr list --state open --label automerge --limit 100 --json number --jq '.[].number')
+            prs=$(retry gh pr list --state open --label automerge --limit 100 --json number --jq '.[].number')
           fi
 
           if [ -z "${prs}" ]; then
@@ -59,7 +74,7 @@ jobs:
           fi
 
           for n in ${prs}; do
-            pr=$(gh pr view "${n}" --json isDraft,baseRefName,headRefOid,autoMergeRequest)
+            pr=$(retry gh pr view "${n}" --json isDraft,baseRefName,headRefOid,autoMergeRequest)
             if [ "$(jq -r .isDraft <<<"${pr}")" = "true" ]; then
               echo "#${n}: draft, skipped."
               continue
