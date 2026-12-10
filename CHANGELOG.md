@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.35.0](https://github.com/fclairamb/ftpserverlib/compare/v0.34.0...v0.35.0) (2026-12-10)
+
+
+### Features
+
+* **transfer:** the new `TLSSessionReuse` setting (off by default) can require every TLS data connection to resume the TLS session of the client's control connection (RFC 4217, section 10.2, like vsftpd's `require_ssl_reuse`): a safer alternative to `IPMatchDisabled` for clients whose data connections come from another address. A data connection that doesn't resume gets `522`, contributed and requested by [@albince-mi](https://github.com/albince-mi) ([#731](https://github.com/fclairamb/ftpserverlib/issues/731)) ([ccb2371](https://github.com/fclairamb/ftpserverlib/commit/ccb2371c2fa52c9519acfe6222fac5f42add88e3))
+
+
+### Bug Fixes
+
+* **server:** `..` segments written with backslashes (`..\x`) are now cleaned from client paths, so a driver whose file system splits on `\` (Windows, `afero.NewBasePathFs`) can no longer be led outside its root ([#729](https://github.com/fclairamb/ftpserverlib/issues/729)) ([dbd2e9d](https://github.com/fclairamb/ftpserverlib/commit/dbd2e9d6e83ed2d6e80dc0e1c97f77feda86b8c4))
+* **transfer:** a failed `PASV`/`EPSV` releases its passive port before sending the `421` reply, so a client that retries right away no longer finds the port still bound ([#738](https://github.com/fclairamb/ftpserverlib/issues/738)) ([657ec3f](https://github.com/fclairamb/ftpserverlib/commit/657ec3fa3fc5cb6b894ec3aecdb200ab0ce26760))
+* **deps:** update `github.com/spf13/afero` to v1.16.1 and `golang.org/x/sys` to v0.51.0 ([#725](https://github.com/fclairamb/ftpserverlib/issues/725), [#727](https://github.com/fclairamb/ftpserverlib/issues/727), [#735](https://github.com/fclairamb/ftpserverlib/issues/735)) ([d364464](https://github.com/fclairamb/ftpserverlib/commit/d36446431cea2de6b048fe320248475a0b5ef204), [35e7082](https://github.com/fclairamb/ftpserverlib/commit/35e7082bf108ca6f57b161a2d06e952d7166e297), [9d457fc](https://github.com/fclairamb/ftpserverlib/commit/9d457fc5b9ca99e2c9a5bfe32eafe77e92f2874a))
+
 ## [0.34.0](https://github.com/fclairamb/ftpserverlib/compare/v0.33.3...v0.34.0) (2026-11-30)
 
 
