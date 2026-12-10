@@ -30,7 +30,7 @@ If you're interested in a fully featured FTP server, you should use [sftpgo](htt
  * Uses standard library [log/slog](https://pkg.go.dev/log/slog) for structured logging
  * Supported extensions:
    * [AUTH](https://tools.ietf.org/html/rfc2228#page-6) - Control session protection
-   * [AUTH TLS](https://tools.ietf.org/html/rfc4217#section-4.1) - TLS session
+   * [AUTH TLS](https://tools.ietf.org/html/rfc4217#section-4.1) - TLS session (data connections can be required to reuse it, [section 10.2](https://tools.ietf.org/html/rfc4217#section-10.2), with `TLSSessionReuse`)
    * [PROT](https://tools.ietf.org/html/rfc2228#page-8) - Transfer protection
    * [EPRT/EPSV](https://tools.ietf.org/html/rfc2428) - IPv6 support
    * [MDTM](https://tools.ietf.org/html/rfc3659#page-8) - File Modification Time (the legacy "MDTM YYYYMMDDHHMMSS path" form to set it is available with `EnableMDTMWrite`)
@@ -149,6 +149,8 @@ type Settings struct {
 	ActiveConnectionsCheck DataConnectionRequirement
 	// PasvConnectionsCheck defines the security requirements for passive connections
 	PasvConnectionsCheck DataConnectionRequirement
+	// TLSSessionReuse requires TLS data connections to resume the TLS session of their control connection
+	TLSSessionReuse TLSSessionReuse
 }
 ```
 

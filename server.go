@@ -169,6 +169,10 @@ func (server *FtpServer) loadSettings() error {
 		}
 	}
 
+	if settings.TLSRequired == ImplicitEncryption && settings.TLSSessionReuse == TLSSessionReuseRequired {
+		return fmt.Errorf("%w: it requires explicit TLS (AUTH TLS), not implicit TLS", errTLSSessionReuseConfig)
+	}
+
 	if settings.Listener == nil && settings.ListenAddr == "" {
 		settings.ListenAddr = "0.0.0.0:2121"
 	}

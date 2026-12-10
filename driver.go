@@ -350,6 +350,17 @@ const (
 	IPMatchDisabled
 )
 
+// TLSSessionReuse is the enumerable that represents the TLS session reuse requirement of data connections
+type TLSSessionReuse int8
+
+// Supported TLS session reuse requirements
+const (
+	// TLSSessionReuseUnchecked doesn't check TLS session reuse
+	TLSSessionReuseUnchecked TLSSessionReuse = iota
+	// TLSSessionReuseRequired requires TLS data connections to resume the control connection's TLS session
+	TLSSessionReuseRequired
+)
+
 // Settings defines all the server settings
 type Settings struct {
 	Listener   net.Listener // (Optional) To provide an already initialized listener
@@ -399,6 +410,12 @@ type Settings struct {
 	ActiveConnectionsCheck DataConnectionRequirement
 	// PasvConnectionsCheck defines the security requirements for passive connections
 	PasvConnectionsCheck DataConnectionRequirement
+	// TLSSessionReuse requires TLS data connections to resume the TLS session of their control connection (RFC 4217,
+	// 10.2), which ties them to the client without comparing IP addresses. Otherwise the 150 is followed by a 522.
+	// Explicit TLS only. Clients must resume with session tickets, and the driver's tls.Config must not disable them
+	// nor set GetConfigForClient, WrapSession or UnwrapSession. Clear data connections (PROT C) aren't covered: use
+	// MandatoryEncryption to refuse them.
+	TLSSessionReuse TLSSessionReuse
 	// ActiveTransferLocalIPResolver (Optional) selects the local IP address active mode (PORT, EPRT)
 	// data connections are dialed from. Without it the operating system picks the source address
 	// from its routing table, which on a multi homed host is not necessarily the address the client

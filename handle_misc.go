@@ -16,7 +16,7 @@ var (
 )
 
 func (c *clientHandler) handleAUTH(_ string) error {
-	tlsConfig, err := c.getTLSConfig()
+	tlsConfig, err := c.getControlTLSConfig()
 	if err != nil {
 		c.writeMessage(StatusActionNotTaken, fmt.Sprintf("Cannot get a TLS config: %v", err))
 
