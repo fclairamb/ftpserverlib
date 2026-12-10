@@ -40,7 +40,7 @@ when enabled by a [setting](#the-base-api) or a [driver extension](#extensions).
 | [RFC 959](https://datatracker.ietf.org/doc/html/rfc959) - File Transfer Protocol | `USER`, `PASS`, `CWD`, `CDUP`, `QUIT`, `PORT`, `PASV`, `TYPE` (`A`, `I`, `L 8`), `MODE` (`S`), `RETR`, `STOR`, `APPE`, `ALLO` (with `ClientDriverExtensionAllocate`), `REST`, `RNFR`, `RNTO`, `ABOR`, `DELE`, `RMD`, `MKD`, `PWD`, `LIST`, `NLST`, `SITE`, `SYST`, `STAT`, `NOOP` |
 | [RFC 775](https://datatracker.ietf.org/doc/html/rfc775) - Directory oriented FTP commands | `XCWD`, `XPWD`, `XMKD`, `XRMD` |
 | [RFC 2228](https://datatracker.ietf.org/doc/html/rfc2228) - FTP Security Extensions | `AUTH`, `PBSZ`, `PROT` |
-| [RFC 4217](https://datatracker.ietf.org/doc/html/rfc4217) - Securing FTP with TLS | `AUTH TLS`, `PBSZ 0`, `PROT C` / `PROT P`. Implicit TLS is also supported (`TLSRequired: ImplicitEncryption`) |
+| [RFC 4217](https://datatracker.ietf.org/doc/html/rfc4217) - Securing FTP with TLS | `AUTH TLS`, `PBSZ 0`, `PROT C` / `PROT P`. Data connections can be required to reuse the control connection's TLS session ([section 10.2](https://datatracker.ietf.org/doc/html/rfc4217#section-10.2), with `TLSSessionReuse`). Implicit TLS is also supported (`TLSRequired: ImplicitEncryption`) |
 | [RFC 2389](https://datatracker.ietf.org/doc/html/rfc2389) - Feature negotiation | `FEAT`, `OPTS` |
 | [RFC 2428](https://datatracker.ietf.org/doc/html/rfc2428) - Extensions for IPv6 and NATs | `EPRT`, `EPSV` |
 | [RFC 2640](https://datatracker.ietf.org/doc/html/rfc2640) - Internationalization of FTP | `UTF8` feature, `OPTS UTF8` (paths are always UTF-8) |
@@ -169,6 +169,8 @@ type Settings struct {
 	ActiveConnectionsCheck DataConnectionRequirement
 	// PasvConnectionsCheck defines the security requirements for passive connections
 	PasvConnectionsCheck DataConnectionRequirement
+	// TLSSessionReuse requires TLS data connections to resume the TLS session of their control connection
+	TLSSessionReuse TLSSessionReuse
 }
 ```
 

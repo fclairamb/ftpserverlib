@@ -192,7 +192,7 @@ func (c *clientHandler) handlePASV(_ string) error {
 	}
 
 	if c.HasTLSForTransfers() || c.server.settings.TLSRequired == ImplicitEncryption {
-		if tlsConfig, err := c.getTLSConfig(); err == nil {
+		if tlsConfig, err := c.getTransferTLSConfig(); err == nil {
 			listener = tls.NewListener(listener, tlsConfig)
 		} else {
 			c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Cannot get a TLS config: %v", err))
@@ -366,6 +366,22 @@ func (p *passiveTransferHandler) SetInfo(info string) {
 func (p *passiveTransferHandler) Open(ctx context.Context) (net.Conn, error) {
 	timeout := time.Duration(time.Second.Nanoseconds() * int64(p.settings.ConnectionTimeout))
 
+	return p.accept(ctx, timeout)
+}
+
+// acceptNext closes the refused data connection and waits for the next one until the deadline of ctx
+func (p *passiveTransferHandler) acceptNext(ctx context.Context) (net.Conn, error) {
+	if err := p.connection.Close(); err != nil {
+		p.logger.Warn("Problem closing refused passive connection", "err", err)
+	}
+
+	p.connection = nil
+	deadline, _ := ctx.Deadline()
+
+	return p.accept(ctx, time.Until(deadline))
+}
+
+func (p *passiveTransferHandler) accept(ctx context.Context, timeout time.Duration) (net.Conn, error) {
 	// Closing the listener is the only way to stop a pending Accept
 	stop := context.AfterFunc(ctx, func() { _ = p.listener.Close() })
 	defer stop()

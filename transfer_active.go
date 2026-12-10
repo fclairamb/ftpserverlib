@@ -49,7 +49,7 @@ func (c *clientHandler) handlePORT(param string) error {
 	var tlsConfig *tls.Config
 
 	if c.HasTLSForTransfers() || c.server.settings.TLSRequired == ImplicitEncryption {
-		tlsConfig, err = c.getTLSConfig()
+		tlsConfig, err = c.getTransferTLSConfig()
 		if err != nil {
 			c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Cannot get a TLS config for active connection: %v", err))
 
