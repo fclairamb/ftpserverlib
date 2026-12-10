@@ -165,40 +165,13 @@ func (c *clientHandler) handlePASV(_ string) error {
 		return nil
 	}
 
-	// Until the transfer handler is installed, any early return must release the listener: otherwise the
-	// port (or the multiplexed reservation) stays bound until the GC finalizer closes it.
-	installed := false
-	toClose := listener
+	// On failure, the listener is released before the error reply is sent: a client reacting to the reply (by
+	// retrying, or by binding the port itself) must find the port free.
+	listener, errMessage := c.wrapPassiveListener(listener)
+	if listener == nil {
+		c.writeMessage(StatusServiceNotAvailable, errMessage)
 
-	defer func() {
-		if !installed && toClose != nil {
-			toClose.Close() //nolint:errcheck,gosec
-		}
-	}()
-
-	// A multiplexed reservation comes from a shared listener that was already wrapped
-	_, multiplexed := listener.(*passiveReservationListener)
-
-	if wrapper, ok := c.server.driver.(MainDriverExtensionPassiveWrapper); ok && !multiplexed {
-		listener, err = wrapper.WrapPassiveListener(listener)
-		if err != nil {
-			c.logger.Error("Could not wrap passive connection", "err", err)
-			c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Could not listen for passive connection: %v", err))
-
-			return nil
-		}
-
-		toClose = listener
-	}
-
-	if c.HasTLSForTransfers() || c.server.settings.TLSRequired == ImplicitEncryption {
-		if tlsConfig, err := c.getTransferTLSConfig(); err == nil {
-			listener = tls.NewListener(listener, tlsConfig)
-		} else {
-			c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Cannot get a TLS config: %v", err))
-
-			return nil
-		}
+		return nil
 	}
 
 	if exposedPort == 0 {
@@ -217,9 +190,16 @@ func (c *clientHandler) handlePASV(_ string) error {
 
 	// We should rewrite this part
 	if command == "PASV" {
-		if c.handlePassivePASV(transferHandler) {
+		quads, errIP := c.getCurrentIP()
+		if errIP != nil {
+			listener.Close() //nolint:errcheck,gosec
+
+			c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Could not listen for passive connection: %v", errIP))
+
 			return nil
 		}
+
+		c.writePASVReply(quads, transferHandler.Port)
 	} else {
 		c.writeMessage(StatusEnteringEPSV, fmt.Sprintf("Entering Extended Passive Mode (|||%d|)", transferHandler.Port))
 	}
@@ -227,11 +207,43 @@ func (c *clientHandler) handlePASV(_ string) error {
 	c.transferMu.Lock()
 	c.discardTransfer()
 	c.transfer = transferHandler
-	installed = true
 	c.transferMu.Unlock()
 	c.setLastDataChannel(DataChannelPassive)
 
 	return nil
+}
+
+// wrapPassiveListener applies the driver's wrapper and TLS to a passive listener. On failure, it closes the
+// listener, otherwise its port (or the multiplexed reservation) would stay bound until the GC finalizer closes
+// it, and returns a nil listener with the error reply to send.
+func (c *clientHandler) wrapPassiveListener(listener net.Listener) (net.Listener, string) {
+	// A multiplexed reservation comes from a shared listener that was already wrapped
+	_, multiplexed := listener.(*passiveReservationListener)
+
+	if wrapper, ok := c.server.driver.(MainDriverExtensionPassiveWrapper); ok && !multiplexed {
+		wrapped, err := wrapper.WrapPassiveListener(listener)
+		if err != nil {
+			c.logger.Error("Could not wrap passive connection", "err", err)
+			listener.Close() //nolint:errcheck,gosec
+
+			return nil, fmt.Sprintf("Could not listen for passive connection: %v", err)
+		}
+
+		listener = wrapped
+	}
+
+	if c.HasTLSForTransfers() || c.server.settings.TLSRequired == ImplicitEncryption {
+		tlsConfig, err := c.getTransferTLSConfig()
+		if err != nil {
+			listener.Close() //nolint:errcheck,gosec
+
+			return nil, fmt.Sprintf("Cannot get a TLS config: %v", err)
+		}
+
+		listener = tls.NewListener(listener, tlsConfig)
+	}
+
+	return listener, ""
 }
 
 func (c *clientHandler) getPassiveListener() (int, net.Listener, passiveDeadlineSetter, error) {
@@ -269,16 +281,9 @@ func (c *clientHandler) getPassiveListener() (int, net.Listener, passiveDeadline
 	return exposedPort, tcpListener, tcpListener, nil
 }
 
-func (c *clientHandler) handlePassivePASV(transferHandler *passiveTransferHandler) bool {
-	portByte1 := transferHandler.Port / 256
-	portByte2 := transferHandler.Port - (portByte1 * 256)
-	quads, err2 := c.getCurrentIP()
-
-	if err2 != nil {
-		c.writeMessage(StatusServiceNotAvailable, fmt.Sprintf("Could not listen for passive connection: %v", err2))
-
-		return true
-	}
+func (c *clientHandler) writePASVReply(quads []string, port int) {
+	portByte1 := port / 256
+	portByte2 := port - (portByte1 * 256)
 
 	c.writeMessage(
 		StatusEnteringPASV,
@@ -288,8 +293,6 @@ func (c *clientHandler) handlePassivePASV(transferHandler *passiveTransferHandle
 			portByte1, portByte2,
 		),
 	)
-
-	return false
 }
 
 func (p *passiveTransferHandler) ConnectionWait(wait time.Duration) (net.Conn, error) {
