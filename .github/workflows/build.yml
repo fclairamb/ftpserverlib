@@ -26,6 +26,7 @@ jobs:
 
     strategy:
       matrix:
+        # Each job uploads its coverage: keep after_n_builds in codecov.yml equal to the number of jobs
         go: ["1.27", "1.26"]
         include:
           - go: "1.27"

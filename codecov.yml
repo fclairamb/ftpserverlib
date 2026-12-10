@@ -1,3 +1,13 @@
+# Codecov must wait for the coverage of every job of the build matrix (.github/workflows/build.yml) before it
+# sets its statuses and comment: computed on the first upload alone, the project coverage is partial and the
+# codecov/project status fails, which blocks auto-merge. Keep after_n_builds equal to the number of matrix jobs.
+codecov:
+  notify:
+    after_n_builds: 2
+
+comment:
+  after_n_builds: 2
+
 coverage:
   status:
     project:
