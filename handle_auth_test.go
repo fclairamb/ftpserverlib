@@ -451,6 +451,117 @@ func TestPassWithoutUser(t *testing.T) {
 	require.Equal(t, StatusPathCreated, code)
 }
 
+func TestUserEndsPreviousLogin(t *testing.T) {
+	t.Parallel()
+
+	server := NewTestServer(t, false)
+	ctrl := dialRawControl(t, server.Addr())
+
+	code, err := sendRawCommand(ctrl, "USER "+authUser)
+	require.NoError(t, err)
+	require.Equal(t, StatusUserOK, code)
+
+	code, err = sendRawCommand(ctrl, "PASS "+authPass)
+	require.NoError(t, err)
+	require.Equal(t, StatusUserLoggedIn, code)
+
+	code, err = sendRawCommand(ctrl, "MKD dir")
+	require.NoError(t, err)
+	require.Equal(t, StatusPathCreated, code)
+
+	// After a new USER, nothing may run with the previous user's driver until PASS
+	code, err = sendRawCommand(ctrl, "USER someone-else")
+	require.NoError(t, err)
+	require.Equal(t, StatusUserOK, code)
+
+	code, err = sendRawCommand(ctrl, "RMD dir")
+	require.NoError(t, err)
+	require.Equal(t, StatusNotLoggedIn, code)
+
+	// Logging in again gives the directory back untouched
+	code, err = sendRawCommand(ctrl, "USER "+authUser)
+	require.NoError(t, err)
+	require.Equal(t, StatusUserOK, code)
+
+	code, err = sendRawCommand(ctrl, "PASS "+authPass)
+	require.NoError(t, err)
+	require.Equal(t, StatusUserLoggedIn, code)
+
+	code, err = sendRawCommand(ctrl, "RMD dir")
+	require.NoError(t, err)
+	require.Equal(t, StatusFileOK, code)
+}
+
+func TestUserResetsSessionState(t *testing.T) {
+	t.Parallel()
+
+	//nolint:sloglint // DiscardHandler requires Go 1.23+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	serverConn, clientConn := net.Pipe()
+
+	t.Cleanup(func() { _ = clientConn.Close() })
+
+	go func() { _, _ = io.Copy(io.Discard, clientConn) }()
+
+	// State left by a previous login
+	handler := &clientHandler{
+		conn:         serverConn,
+		writer:       bufio.NewWriter(serverConn),
+		server:       &FtpServer{driver: &TestServerDriver{}, settings: &Settings{}, Logger: logger},
+		logger:       logger,
+		driver:       afero.NewMemMapFs(),
+		user:         authUser,
+		userAccepted: true,
+		path:         "/dir",
+		ctxRest:      3,
+		ctxRnfr:      "/dir/file",
+	}
+
+	require.NoError(t, handler.handleUSER("someone-else"))
+	require.Nil(t, handler.driver)
+	require.Equal(t, "someone-else", handler.user)
+	require.Equal(t, "/", handler.Path())
+	require.Zero(t, handler.ctxRest)
+	require.Empty(t, handler.ctxRnfr)
+}
+
+// startDirDriver sets a start directory for the user in PreAuthUser
+type startDirDriver struct {
+	*TestServerDriver
+}
+
+func (d *startDirDriver) PreAuthUser(cc ClientContext, user string) error {
+	cc.SetPath("/start")
+
+	return d.TestServerDriver.PreAuthUser(cc, user)
+}
+
+func TestUserKeepsStartDirectoryFromDriver(t *testing.T) {
+	t.Parallel()
+
+	//nolint:sloglint // DiscardHandler requires Go 1.23+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	serverConn, clientConn := net.Pipe()
+
+	t.Cleanup(func() { _ = clientConn.Close() })
+
+	go func() { _, _ = io.Copy(io.Discard, clientConn) }()
+
+	driver := &startDirDriver{TestServerDriver: &TestServerDriver{}}
+	handler := &clientHandler{
+		conn:   serverConn,
+		writer: bufio.NewWriter(serverConn),
+		server: &FtpServer{driver: driver, settings: &Settings{}, Logger: logger},
+		logger: logger,
+		driver: afero.NewMemMapFs(),
+		path:   "/previous",
+	}
+
+	// The session is reset before the driver's hooks run, so the start directory they set is kept
+	require.NoError(t, handler.handleUSER(authUser))
+	require.Equal(t, "/start", handler.Path())
+}
+
 // pipelinedLoginServer starts a server whose AuthProvider accepts authPass, and
 // on any other password returns an error along with a file system when
 // driverOnError is set. It returns the file system and a counter of AuthUser calls.
