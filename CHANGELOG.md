@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.35.1](https://github.com/fclairamb/ftpserverlib/compare/v0.35.0...v0.35.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **auth:** a new `USER` after a successful login now ends that login: commands that need one get `530` until the next `PASS` succeeds, instead of running with the previous user's driver, and the restart offset, pending rename and current directory no longer carry over, contributed and reported by [@emuskardin](https://github.com/emuskardin) ([#750](https://github.com/fclairamb/ftpserverlib/issues/750)) ([3742706](https://github.com/fclairamb/ftpserverlib/commit/37427063a67930fa6bfefd2a9cbe2adc087251dd))
+* **server:** replies sent while a transfer is running (`ABOR`, `STAT`, …) can no longer interleave with the transfer's own replies or crash the server, contributed by [@lumpenop](https://github.com/lumpenop), reported by [@Aranyalma2](https://github.com/Aranyalma2) ([#744](https://github.com/fclairamb/ftpserverlib/issues/744)) ([1bfa67d](https://github.com/fclairamb/ftpserverlib/commit/1bfa67d1a396950de45bd4224472bd11e54fa82b))
+
 ## [0.35.0](https://github.com/fclairamb/ftpserverlib/compare/v0.34.0...v0.35.0) (2026-12-10)
 
 
