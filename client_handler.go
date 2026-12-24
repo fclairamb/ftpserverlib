@@ -112,6 +112,7 @@ type clientHandler struct {
 	extra               any             // Additional application-specific data
 	server              *FtpServer      // Server on which the connection was accepted
 	writer              *bufio.Writer   // Writer on the TCP connection
+	writerMu            sync.Mutex      // serializes replies: transfer commands answer from their own goroutine
 	reader              *bufio.Reader   // Reader on the TCP connection
 	ctxRest             int64           // Restart point
 	transferMu          sync.Mutex      // this mutex will protect the transfer parameters
@@ -696,6 +697,14 @@ func (c *clientHandler) executeCommandFn(cmdDesc *CommandDescription, command, p
 }
 
 func (c *clientHandler) writeLine(line string) {
+	c.writerMu.Lock()
+	defer c.writerMu.Unlock()
+
+	c.writeLineLocked(line)
+}
+
+// writeLineLocked sends a line on the control connection, writerMu must be held.
+func (c *clientHandler) writeLineLocked(line string) {
 	if c.debug {
 		c.logger.Debug("Sending answer", "line", line)
 	}
@@ -719,11 +728,15 @@ func (c *clientHandler) writeLine(line string) {
 func (c *clientHandler) writeMessage(code int, message string) {
 	lines := getMessageLines(message)
 
+	// a multi-line reply is sent as one block so another reply can't land in the middle of it
+	c.writerMu.Lock()
+	defer c.writerMu.Unlock()
+
 	for idx, line := range lines {
 		if idx < len(lines)-1 {
-			c.writeLine(fmt.Sprintf("%d-%s", code, line))
+			c.writeLineLocked(fmt.Sprintf("%d-%s", code, line))
 		} else {
-			c.writeLine(fmt.Sprintf("%d %s", code, line))
+			c.writeLineLocked(fmt.Sprintf("%d %s", code, line))
 		}
 	}
 }
@@ -1146,7 +1159,11 @@ func (c *clientHandler) handleTimeout(err error) bool {
 		StatusServiceNotAvailable,
 		fmt.Sprintf("command timeout (%d seconds): closing control connection", c.server.settings.IdleTimeout))
 
-	if errFlush := c.writer.Flush(); errFlush != nil {
+	c.writerMu.Lock()
+	errFlush := c.writer.Flush()
+	c.writerMu.Unlock()
+
+	if errFlush != nil {
 		c.logger.Error("Flush error", "err", errFlush)
 	}
 

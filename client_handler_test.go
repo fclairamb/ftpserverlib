@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1078,4 +1079,43 @@ func TestDebugLogRedactsPassword(t *testing.T) {
 	require.Contains(t, output, `line="PASS ****"`)
 	require.Contains(t, output, `line="USER acme"`)
 	require.Contains(t, output, `line="CWD /dir"`)
+}
+
+// Transfer commands answer from their own goroutine while the control loop keeps answering ABOR, STAT and unknown
+// commands: replies written at the same time must not corrupt the writer or interleave with each other.
+func TestConcurrentRepliesAreSerialized(t *testing.T) {
+	var buf bytes.Buffer
+
+	handler := &clientHandler{
+		writer: bufio.NewWriter(&buf),
+		logger: slog.New(slog.DiscardHandler),
+	}
+
+	const writers, replies = 4, 50
+
+	var waitGroup sync.WaitGroup
+
+	for writer := range writers {
+		waitGroup.Add(1)
+
+		go func(code int) {
+			defer waitGroup.Done()
+
+			for range replies {
+				handler.writeMessage(code, strings.Repeat("x", 3000)+"\nsecond line\nlast line")
+			}
+		}(200 + writer)
+	}
+
+	waitGroup.Wait()
+
+	lines := strings.Split(strings.TrimSuffix(buf.String(), "\r\n"), "\r\n")
+	require.Len(t, lines, writers*replies*3)
+
+	for i := 0; i < len(lines); i += 3 {
+		code := lines[i][:3]
+		require.Equal(t, code+"-"+strings.Repeat("x", 3000), lines[i])
+		require.Equal(t, code+"-second line", lines[i+1])
+		require.Equal(t, code+" last line", lines[i+2])
+	}
 }
