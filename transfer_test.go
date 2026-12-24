@@ -2121,11 +2121,12 @@ func TestFailedTransferCommandReleasesPassivePort(t *testing.T) {
 
 			defer func() { req.NoError(raw.Close()) }()
 
-			returnCode, message, err := raw.SendCommand("PASV")
-			req.NoError(err)
-			req.Equal(StatusEnteringPASV, returnCode, message)
+			// an upload gets its data connection before it opens the file
+			dataConn := dialPassive(t, raw)
 
-			returnCode, message, err = raw.SendCommand("%s", command)
+			defer func() { req.NoError(dataConn.Close()) }()
+
+			returnCode, message, err := raw.SendCommand("%s", command)
 			req.NoError(err)
 			req.Equal(expectedCode, returnCode, message)
 
@@ -2137,6 +2138,78 @@ func TestFailedTransferCommandReleasesPassivePort(t *testing.T) {
 			listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", fmt.Sprintf(":%d", port))
 			req.NoError(err, "the passive port should have been released")
 			req.NoError(listener.Close())
+		})
+	}
+}
+
+// An upload that can't get its data connection must leave the existing file as it is (issue #741)
+func TestFailedUploadKeepsExistingFile(t *testing.T) {
+	const content = "existing content"
+
+	// a port that refuses connections
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	closedAddr, ok := listener.Addr().(*net.TCPAddr)
+	require.True(t, ok)
+	require.NoError(t, listener.Close())
+
+	eprt := fmt.Sprintf("EPRT |1|127.0.0.1|%d|", closedAddr.Port)
+
+	testCases := map[string]struct {
+		prepare      string
+		prepareCode  int
+		expectedCode int
+	}{
+		"no PASV or PORT":       {"NOOP", StatusOK, StatusActionNotTaken},
+		"client never connects": {"PASV", StatusEnteringPASV, StatusCannotOpenDataConnection}, //nolint:goconst
+		"client port is closed": {eprt, StatusOK, StatusCannotOpenDataConnection},
+	}
+
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			req := require.New(t)
+			driver := &TestServerDriver{
+				Debug:    true,
+				Settings: &Settings{ActiveTransferPortNon20: true, ConnectionTimeout: 1},
+			}
+			server := NewTestServerWithTestDriver(t, driver)
+			filePath := filepath.Join(driver.serverDir, "file.txt")
+			req.NoError(os.WriteFile(filePath, []byte(content), 0o600))
+
+			client, err := goftp.DialConfig(goftp.Config{User: authUser, Password: authPass}, server.Addr())
+			req.NoError(err)
+
+			defer func() { panicOnError(client.Close()) }()
+
+			raw, err := client.OpenRawConn()
+			req.NoError(err)
+
+			defer func() { req.NoError(raw.Close()) }()
+
+			requireRawCommand(t, raw, testCase.prepare, testCase.prepareCode)
+			requireRawCommand(t, raw, "STOR file.txt", testCase.expectedCode)
+
+			data, err := os.ReadFile(filePath) //nolint:gosec // path of the test server
+			req.NoError(err)
+			req.Equal(content, string(data))
+
+			// positive control: with a data connection, the file is replaced
+			dataConn := dialPassive(t, raw)
+
+			requireRawCommand(t, raw, "STOR file.txt", StatusFileStatusOK)
+
+			_, err = dataConn.Write([]byte("new"))
+			req.NoError(err)
+			req.NoError(dataConn.Close())
+
+			returnCode, response, err := raw.ReadResponse()
+			req.NoError(err)
+			req.Equal(StatusClosingDataConn, returnCode, response)
+
+			data, err = os.ReadFile(filePath) //nolint:gosec // path of the test server
+			req.NoError(err)
+			req.Equal("new", string(data))
 		})
 	}
 }

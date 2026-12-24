@@ -799,10 +799,20 @@ func (c *clientHandler) discardUnusedTransfer() {
 	c.discardTransfer()
 }
 
-func (c *clientHandler) TransferOpen(info string) (io.ReadWriter, error) {
+// prepareUpload gets the data connection of an upload, which TransferOpen will use.
+// If it fails, an error is already returned to the FTP client.
+func (c *clientHandler) prepareUpload() error {
 	c.transferMu.Lock()
 	defer c.transferMu.Unlock()
 
+	_, err := c.openDataConnection()
+
+	return err
+}
+
+// openDataConnection gets the data connection and checks its protection. The transfer handler keeps the connection,
+// so a second call returns the same one. transferMu must be held.
+func (c *clientHandler) openDataConnection() (net.Conn, error) {
 	if c.transfer == nil {
 		// a transfer could be aborted before it is opened, in this case no response should be returned
 		if c.isTransferAborted {
@@ -855,6 +865,18 @@ func (c *clientHandler) TransferOpen(info string) (io.ReadWriter, error) {
 		c.discardTransfer()
 
 		return nil, errProtMismatch
+	}
+
+	return conn, nil
+}
+
+func (c *clientHandler) TransferOpen(info string) (io.ReadWriter, error) {
+	c.transferMu.Lock()
+	defer c.transferMu.Unlock()
+
+	conn, err := c.openDataConnection()
+	if err != nil {
+		return nil, err
 	}
 
 	c.isTransferOpen = true
