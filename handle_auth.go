@@ -12,10 +12,14 @@ func (c *clientHandler) handleUSER(user string) error {
 	// user set up (restart offset, pending rename, current directory) carries over.
 	// This comes first so that the driver hooks below (PreAuthUser, VerifyConnection,
 	// then AuthUser on PASS) see a clean session, and a start directory they set wins.
+	// Without a previous login, the path is kept: the driver can set it in ClientConnected.
+	if c.driver != nil {
+		c.SetPath("/")
+	}
+
 	c.driver = nil
 	c.ctxRest = 0
 	c.ctxRnfr = ""
-	c.SetPath("/")
 
 	if verifier, ok := c.server.driver.(MainDriverExtensionUserVerifier); ok {
 		err := verifier.PreAuthUser(c, user)

@@ -562,6 +562,56 @@ func TestUserKeepsStartDirectoryFromDriver(t *testing.T) {
 	require.Equal(t, "/start", handler.Path())
 }
 
+// connectedDirDriver sets a start directory in ClientConnected
+type connectedDirDriver struct {
+	*TestServerDriver
+}
+
+func (d *connectedDirDriver) ClientConnected(cc ClientContext) (string, error) {
+	cc.SetPath("/start")
+
+	return d.TestServerDriver.ClientConnected(cc)
+}
+
+func TestUserKeepsStartDirectoryFromClientConnected(t *testing.T) {
+	t.Parallel()
+
+	driver := &connectedDirDriver{TestServerDriver: &TestServerDriver{}}
+	driver.Init()
+
+	server := NewTestServerWithDriver(t, driver)
+	require.NotNil(t, server)
+
+	ctrl := dialRawControl(t, server.Addr())
+
+	login := func() {
+		code, err := sendRawCommand(ctrl, "USER "+authUser)
+		require.NoError(t, err)
+		require.Equal(t, StatusUserOK, code)
+
+		code, err = sendRawCommand(ctrl, "PASS "+authPass)
+		require.NoError(t, err)
+		require.Equal(t, StatusUserLoggedIn, code)
+	}
+
+	requirePath := func(expected string) {
+		_, err := ctrl.Cmd("PWD")
+		require.NoError(t, err)
+
+		_, message, err := ctrl.ReadResponse(StatusPathCreated)
+		require.NoError(t, err)
+		require.Contains(t, message, `"`+expected+`"`)
+	}
+
+	// The first USER doesn't replace a login: the directory set by the driver is kept
+	login()
+	requirePath("/start")
+
+	// A USER that replaces a login resets it
+	login()
+	requirePath("/")
+}
+
 // pipelinedLoginServer starts a server whose AuthProvider accepts authPass, and
 // on any other password returns an error along with a file system when
 // driverOnError is set. It returns the file system and a counter of AuthUser calls.
