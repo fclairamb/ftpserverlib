@@ -7,6 +7,20 @@ import (
 
 // Handle the "USER" command
 func (c *clientHandler) handleUSER(user string) error {
+	// A new USER ends the current login (RFC 959, 4.1.1): nothing runs with the
+	// previous user's driver until a new login succeeds, and nothing the previous
+	// user set up (restart offset, pending rename, current directory) carries over.
+	// This comes first so that the driver hooks below (PreAuthUser, VerifyConnection,
+	// then AuthUser on PASS) see a clean session, and a start directory they set wins.
+	// Without a previous login, the path is kept: the driver can set it in ClientConnected.
+	if c.driver != nil {
+		c.SetPath("/")
+	}
+
+	c.driver = nil
+	c.ctxRest = 0
+	c.ctxRnfr = ""
+
 	if verifier, ok := c.server.driver.(MainDriverExtensionUserVerifier); ok {
 		err := verifier.PreAuthUser(c, user)
 		if err != nil {
