@@ -15,7 +15,7 @@ jobs:
       # GitHub's API sometimes fails a request with a 5xx ("Unicorn!" page). release-please is idempotent (a release
       # it already created is not created again), so a failed run is retried once after a pause.
       - id: release
-        uses: googleapis/release-please-action@v5.0.3
+        uses: googleapis/release-please-action@v5.0.4
         continue-on-error: true
         with:
           token: ${{ secrets.CI_PAT }}
@@ -26,6 +26,6 @@ jobs:
 
       - name: Retry
         if: steps.release.outcome == 'failure'
-        uses: googleapis/release-please-action@v5.0.3
+        uses: googleapis/release-please-action@v5.0.4
         with:
           token: ${{ secrets.CI_PAT }}
