@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.35.1](https://github.com/fclairamb/ftpserverlib/compare/v0.35.0...v0.35.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **auth:** end the current login and its session state on a new USER ([#750](https://github.com/fclairamb/ftpserverlib/issues/750)) ([3742706](https://github.com/fclairamb/ftpserverlib/commit/37427063a67930fa6bfefd2a9cbe2adc087251dd))
+* **server:** serialize replies on the control connection ([#744](https://github.com/fclairamb/ftpserverlib/issues/744)) ([1bfa67d](https://github.com/fclairamb/ftpserverlib/commit/1bfa67d1a396950de45bd4224472bd11e54fa82b))
+
 ## [0.35.0](https://github.com/fclairamb/ftpserverlib/compare/v0.34.0...v0.35.0) (2026-12-10)
 
 
