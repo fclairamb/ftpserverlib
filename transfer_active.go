@@ -109,6 +109,10 @@ func (a *activeTransferHandler) SetInfo(info string) {
 }
 
 func (a *activeTransferHandler) Open(ctx context.Context) (net.Conn, error) {
+	if a.conn != nil {
+		return a.conn, nil
+	}
+
 	timeout := time.Duration(time.Second.Nanoseconds() * int64(a.settings.ConnectionTimeout))
 	dialer := &net.Dialer{Timeout: timeout}
 

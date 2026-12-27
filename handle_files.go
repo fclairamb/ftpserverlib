@@ -21,14 +21,14 @@ import (
 
 func (c *clientHandler) handleSTOR(param string) error {
 	info := fmt.Sprintf("STOR %v", param)
-	c.transferFile(true, false, param, info)
+	c.uploadFile(false, param, info)
 
 	return nil
 }
 
 func (c *clientHandler) handleAPPE(param string) error {
 	info := fmt.Sprintf("APPE %v", param)
-	c.transferFile(true, true, param, info)
+	c.uploadFile(true, param, info)
 
 	return nil
 }
@@ -38,6 +38,19 @@ func (c *clientHandler) handleRETR(param string) error {
 	c.transferFile(false, false, param, info)
 
 	return nil
+}
+
+// uploadFile gets the data connection before the file is opened, because opening it can empty it: an upload that can't
+// start must leave the existing file as it is.
+func (c *clientHandler) uploadFile(appendFile bool, param, info string) {
+	if err := c.prepareUpload(); err != nil {
+		// an error is already returned to the FTP client
+		c.ctxRest = 0
+
+		return
+	}
+
+	c.transferFile(true, appendFile, param, info)
 }
 
 // File transfer, read or write, seek or not, is basically the same.
